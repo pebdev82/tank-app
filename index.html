@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Tank-Rechner</title>
+<style>
+:root{--bg:#f3f5f7;--card:#fff;--tx:#14202b;--mut:#64727f;--pri:#0f766e;--pri2:#d9f2ee;--bad:#b42318;--good:#067647;--bd:#dde3e8}
+@media(prefers-color-scheme:dark){:root{--bg:#10171d;--card:#19232b;--tx:#e8eef2;--mut:#8fa1ae;--pri:#2bb5a7;--pri2:#173a37;--bad:#ff8a80;--good:#5fd39b;--bd:#2a3844}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif;padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+header{background:var(--pri);color:#fff;padding:14px 16px;padding-top:calc(14px + env(safe-area-inset-top));font-size:19px;font-weight:600}
+main{padding:12px;max-width:640px;margin:0 auto}
+.tab{display:none}.tab.on{display:block}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;color:var(--mut);padding:10px 4px;font-size:13px}
+nav button b{display:block;font-size:22px;font-weight:400}
+nav button.on{color:var(--pri);font-weight:600}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin:10px 0}
+.card.best{border:2px solid var(--pri);background:var(--pri2)}
+.card.no{opacity:.55}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 3px}
+input,select{width:100%;padding:10px;font-size:16px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--tx)}
+.row{display:flex;gap:8px}.row>*{flex:1}
+button.pri,button.sec{padding:12px;border-radius:10px;font-size:16px;border:0;width:100%;margin-top:12px}
+button.pri{background:var(--pri);color:#fff;font-weight:600}
+button.sec{background:var(--pri2);color:var(--pri);margin-top:8px}
+h2{font-size:17px;margin:14px 0 4px}
+.top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.name{font-weight:600}.sub{font-size:13px;color:var(--mut)}
+.big{font-size:22px;font-weight:700;text-align:right;white-space:nowrap}
+.pill{display:inline-block;background:var(--pri);color:#fff;font-size:12px;border-radius:99px;padding:2px 9px;margin-left:6px}
+.warn{color:var(--bad);font-size:13px}.ok{color:var(--good);font-size:13px}
+table{width:100%;font-size:13px;margin-top:8px;border-collapse:collapse}
+td{padding:2px 0}td:last-child{text-align:right}
+a.nav{display:inline-block;margin-top:8px;color:var(--pri);font-weight:600;text-decoration:none}
+.msg{padding:10px;border-radius:8px;background:var(--card);border:1px solid var(--bd);margin:10px 0;font-size:14px}
+.chk{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:15px}.chk input{width:auto}
+</style>
+</head>
+<body>
+<header>⛽ Tank-Rechner</header>
+<main>
+
+<section class="tab on" id="t-near">
+  <div class="card">
+    <div class="sub" id="near-veh"></div>
+    <label>Startpunkt (leer = aktueller Standort)</label>
+    <input id="near-start" placeholder="z. B. Hannover, Marktstraße 1">
+    <div class="row">
+      <div><label>Umkreis (km)</label><input id="near-rad" type="number" min="1" max="25" inputmode="decimal"></div>
+      <div><label>Tankmenge (l)</label><input id="near-l" type="number" inputmode="decimal" placeholder="automatisch"></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="near-round" checked> Hin- und Rückfahrt rechnen</label>
+    <label class="chk"><input type="checkbox" id="near-open" checked> nur geöffnete Tankstellen</label>
+    <button class="pri" id="near-go">Tankstellen vergleichen</button>
+  </div>
+  <div id="near-out"></div>
+</section>
+
+<section class="tab" id="t-route">
+  <div class="card">
+    <div class="sub" id="route-veh"></div>
+    <label>Startpunkt (leer = aktueller Standort)</label>
+    <input id="route-start" placeholder="aktueller Standort">
+    <label>Reiseziel</label>
+    <input id="route-dest" placeholder="z. B. München Hauptbahnhof">
+    <div class="row">
+      <div><label>Restreichweite (km)</label><input id="route-range" type="number" inputmode="decimal"></div>
+      <div><label>Tankmenge (l)</label><input id="route-l" type="number" inputmode="decimal" placeholder="automatisch"></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="route-open" checked> nur geöffnete Tankstellen</label>
+    <button class="pri" id="route-go">Beste Tankstelle auf der Route finden</button>
+  </div>
+  <div id="route-out"></div>
+</section>
+
+<section class="tab" id="t-set">
+  <div class="card">
+    <h2 style="margin-top:0">Fahrzeug</h2>
+    <label>Aktuelles Fahrzeug</label>
+    <select id="veh-sel"></select>
+    <div class="row"><button class="sec" id="veh-new">+ Neues Fahrzeug</button><button class="sec" id="veh-del">Löschen</button></div>
+    <label>Name</label><input data-f="name">
+    <label>Kraftstoff</label>
+    <select data-f="fuel"><option value="e5">Super E5</option><option value="e10">Super E10</option><option value="diesel">Diesel</option></select>
+    <div class="row">
+      <div><label>Verbrauch (l/100 km)</label><input data-f="cons" type="number" step="0.1" inputmode="decimal"></div>
+      <div><label>Tankgröße (l)</label><input data-f="tank" type="number" step="1" inputmode="decimal"></div>
+    </div>
+    <div class="row">
+      <div><label>Restreichweite jetzt (km)</label><input data-f="range" type="number" step="1" inputmode="decimal"></div>
+      <div></div>
+    </div>
+    <div class="row">
+      <div><label>Wertverlust (Cent/km)</label><input data-f="depr" type="number" step="0.1" inputmode="decimal"></div>
+      <div><label>Verschleiß/Wartung (Cent/km)</label><input data-f="wear" type="number" step="0.1" inputmode="decimal"></div>
+    </div>
+    <div class="sub" style="margin-top:8px">Wertverlust und Verschleiß fallen pro gefahrenem Kilometer an, unabhängig vom Spritpreis. Sie werden zum Spritverbrauch der Zusatzfahrt addiert.</div>
+  </div>
+  <div class="card">
+    <h2 style="margin-top:0">Preisdaten</h2>
+    <label>Tankerkönig-API-Key</label>
+    <input id="set-key" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div class="sub" style="margin-top:6px">Kostenlos unter creativecommons.tankerkoenig.de (Preise der Markttransparenzstelle). Der Key bleibt nur auf diesem Handy gespeichert.</div>
+  </div>
+  <div class="msg" id="set-saved">Änderungen werden automatisch gespeichert.</div>
+</section>
+
+</main>
+<nav>
+  <button class="on" data-t="t-near"><b>📍</b>Umkreis</button>
+  <button data-t="t-route"><b>🛣️</b>Route</button>
+  <button data-t="t-set"><b>⚙️</b>Einstellungen</button>
+</nav>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const FUELS = {e5:'Super E5', e10:'Super E10', diesel:'Diesel'};
+const newVeh = () => ({name:'Mein Auto', fuel:'e10', cons:7, tank:50, range:300, depr:8, wear:6});
+let S = {key:'', radius:10, cur:0, vehicles:[newVeh()]};
+try { Object.assign(S, JSON.parse(localStorage.getItem('tank-app')||'{}')); } catch(e){}
+if(!S.vehicles || !S.vehicles.length) S.vehicles=[newVeh()];
+if(S.cur >= S.vehicles.length) S.cur = 0;
+const save = () => { try{ localStorage.setItem('tank-app', JSON.stringify(S)); }catch(e){} };
+const V = () => S.vehicles[S.cur];
+const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const eur = x => x.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' €';
+const preis = x => x.toLocaleString('de-DE',{minimumFractionDigits:3,maximumFractionDigits:3}) + ' €';
+const km = x => x.toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1}) + ' km';
+const num = el => { const v = parseFloat(String(el.value).replace(',','.')); return isNaN(v) ? null : v; };
+
+/* ---------- Navigation ---------- */
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x===b));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id===b.dataset.t));
+  refreshHeaders(); window.scrollTo(0,0);
+});
+
+/* ---------- Einstellungen ---------- */
+function renderSettings(){
+  $('#veh-sel').innerHTML = S.vehicles.map((v,i)=>`<option value="${i}" ${i===S.cur?'selected':''}>${esc(v.name)}</option>`).join('');
+  document.querySelectorAll('[data-f]').forEach(el => el.value = V()[el.dataset.f]);
+  $('#set-key').value = S.key;
+  refreshHeaders();
+}
+function refreshHeaders(){
+  const v = V();
+  const t = `${esc(v.name)} · ${FUELS[v.fuel]} · ${v.cons} l/100 km · Reichweite ${v.range} km`;
+  $('#near-veh').innerHTML = t; $('#route-veh').innerHTML = t;
+  $('#near-rad').value = S.radius;
+  if(document.activeElement !== $('#route-range')) $('#route-range').value = v.range;
+}
+$('#veh-sel').onchange = e => { S.cur = +e.target.value; save(); renderSettings(); };
+$('#veh-new').onclick = () => { S.vehicles.push(Object.assign(newVeh(),{name:'Fahrzeug '+(S.vehicles.length+1)})); S.cur = S.vehicles.length-1; save(); renderSettings(); };
+$('#veh-del').onclick = () => {
+  if(S.vehicles.length<2){ alert('Das letzte Fahrzeug kann nicht gelöscht werden.'); return; }
+  if(!confirm(`„${V().name}“ löschen?`)) return;
+  S.vehicles.splice(S.cur,1); S.cur = 0; save(); renderSettings();
+};
+document.querySelectorAll('[data-f]').forEach(el => el.onchange = el.oninput = () => {
+  const f = el.dataset.f;
+  if(el.type==='number'){ const n = num(el); if(n===null) return; V()[f] = n; } else V()[f] = el.value;
+  save();
+  if(f==='name'){ const o=$('#veh-sel').options[S.cur]; if(o) o.textContent = el.value; }
+});
+$('#set-key').oninput = e => { S.key = e.target.value.trim(); save(); };
+$('#near-rad').onchange = e => { const n=num(e.target); if(n){ S.radius=Math.min(25,Math.max(1,n)); save(); } };
+$('#route-range').onchange = e => { const n=num(e.target); if(n!==null){ V().range=n; save(); } };
+if(S.key==='') document.querySelectorAll('nav button')[2].click();
+
+/* ---------- Hilfsfunktionen ---------- */
+const rad = d => d*Math.PI/180;
+function hav(a,b){ // km Luftlinie, Punkte {lat,lng}
+  const dLa=rad(b.lat-a.lat), dLo=rad(b.lng-a.lng);
+  const x=Math.sin(dLa/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLo/2)**2;
+  return 12742*Math.asin(Math.sqrt(x));
+}
+const ROUTERS = ['https://routing.openstreetmap.de/routed-car','https://router.project-osrm.org'];
+async function getJSON(url, timeout=20000){
+  const c = new AbortController(); const t = setTimeout(()=>c.abort(), timeout);
+  try{ const r = await fetch(url,{signal:c.signal}); if(!r.ok) throw new Error('HTTP '+r.status); return await r.json(); }
+  finally{ clearTimeout(t); }
+}
+async function osrm(path){ // probiert mehrere Server
+  let last;
+  for(const b of ROUTERS){ try{ const j = await getJSON(b+path); if(j.code==='Ok') return j; last=new Error(j.code); }catch(e){ last=e; } }
+  throw last || new Error('Routing nicht erreichbar');
+}
+const coordStr = pts => pts.map(p=>p.lng.toFixed(5)+','+p.lat.toFixed(5)).join(';');
+
+async function geocode(q){
+  const j = await getJSON('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=de,at,ch,nl,be,lu,fr,it,pl,cz,dk&accept-language=de&q='+encodeURIComponent(q));
+  if(!j.length) throw new Error(`Adresse „${q}“ nicht gefunden.`);
+  return {lat:+j[0].lat, lng:+j[0].lon, label:j[0].display_name};
+}
+function gps(){
+  return new Promise((res,rej)=>{
+    if(!navigator.geolocation) return rej(new Error('Standortbestimmung nicht verfügbar.'));
+    navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lng:p.coords.longitude}),
+      e=>rej(new Error('Standort nicht verfügbar – bitte Standortfreigabe erlauben oder Startpunkt eintippen.')),
+      {enableHighAccuracy:true,timeout:15000,maximumAge:30000});
+  });
+}
+async function origin(input){ const q=input.value.trim(); return q ? geocode(q) : gps(); }
+
+async function tkList(p, r){
+  const u = `https://creativecommons.tankerkoenig.de/json/list.php?lat=${p.lat.toFixed(5)}&lng=${p.lng.toFixed(5)}&rad=${r}&sort=dist&type=all&apikey=${encodeURIComponent(S.key)}`;
+  const j = await getJSON(u);
+  if(!j.ok) throw new Error('Tankerkönig: '+(j.message||'Fehler (API-Key prüfen)'));
+  return j.stations||[];
+}
+function priceOf(st){ const p = st[V().fuel]; return (typeof p==='number' && p>0) ? p : null; }
+
+/* Gesamtkosten: Tankfüllung + Sprit für die Zusatzfahrt + Wertverlust/Verschleiß */
+function calc(price, extraKm, liters){
+  const v = V();
+  const fill = liters*price;
+  const fuel = extraKm*v.cons/100*price;
+  const wear = extraKm*(v.depr+v.wear)/100;
+  const total = fill+fuel+wear;
+  return {fill,fuel,wear,total,perL:total/liters};
+}
+function defaultLiters(range){
+  const v=V(); const rest = (range!=null?range:v.range)*v.cons/100;
+  return Math.max(5, Math.round((v.tank-rest)*10)/10);
+}
+function stationLine(st){ return `${esc(st.brand||st.name)}${st.brand&&st.name&&st.brand!==st.name?' · '+esc(st.name):''}`; }
+function addr(st){ return esc([(st.street||'')+' '+(st.houseNumber||''), (st.postCode||'')+' '+(st.place||'')].map(s=>s.trim()).filter(Boolean).join(', ')); }
+
+function card(st, c, opt){
+  const nav = `https://www.google.com/maps/dir/?api=1&destination=${st.lat},${st.lng}&travelmode=driving`;
+  return `<div class="card ${opt.best?'best':''} ${opt.no?'no':''}">
+    <div class="top"><div><div class="name">${stationLine(st)}${opt.best?'<span class="pill">Beste Wahl</span>':''}</div><div class="sub">${addr(st)}</div></div>
+    <div class="big">${eur(c.total)}<div class="sub" style="font-weight:400">≙ ${preis(c.perL)}/l</div></div></div>
+    <div class="sub" style="margin-top:6px">Zapfsäule <b>${preis(opt.price)}</b>/l · ${opt.dist}${st.isOpen===false?' · <span class="warn">geschlossen</span>':''}</div>
+    ${opt.note||''}
+    <table><tr><td>Tankfüllung (${opt.liters.toLocaleString('de-DE')} l)</td><td>${eur(c.fill)}</td></tr>
+    <tr><td>Sprit für ${km(opt.extra)} Zusatzfahrt</td><td>${eur(c.fuel)}</td></tr>
+    <tr><td>Wertverlust + Verschleiß</td><td>${eur(c.wear)}</td></tr></table>
+    <a class="nav" href="${nav}" target="_blank" rel="noopener">➜ Navigation starten</a></div>`;
+}
+function summary(best, ref, refName){
+  if(!ref || ref===best) return '';
+  const d = ref.c.total-best.c.total;
+  if(d<0.005) return '';
+  return `<div class="msg">💡 Gegenüber ${refName} sparst du mit der besten Wahl <b>${eur(d)}</b>.</div>`;
+}
+function busy(out, txt){ out.innerHTML = `<div class="msg">${txt}</div>`; }
+function fail(out, e){ out.innerHTML = `<div class="msg warn">${esc(e.message||e)}</div>`; console.error(e); }
+function needKey(out){ if(S.key) return false; out.innerHTML='<div class="msg warn">Bitte zuerst in den Einstellungen den Tankerkönig-API-Key eintragen.</div>'; return true; }
+
+/* ---------- Reiter 1: Umkreis ---------- */
+$('#near-go').onclick = async () => {
+  const out = $('#near-out'); if(needKey(out)) return;
+  try{
+    const v=V(), r=Math.min(25,Math.max(1,num($('#near-rad'))||S.radius)); S.radius=r; save();
+    busy(out,'Standort wird ermittelt …'); const p = await origin($('#near-start'));
+    busy(out,'Preise werden geladen …');
+    let list = (await tkList(p,r)).filter(s=>priceOf(s)!==null);
+    if($('#near-open').checked) list = list.filter(s=>s.isOpen!==false);
+    if(!list.length) return busy(out,'Keine Tankstellen mit Preis für diesen Kraftstoff im Umkreis gefunden.');
+    list = list.slice(0,40);
+    busy(out,'Fahrstrecken werden berechnet …');
+    let dists, est=false;
+    try{
+      const pts=[p,...list];
+      const j = await osrm(`/table/v1/driving/${coordStr(pts)}?sources=0&annotations=distance`);
+      dists = j.distances[0].slice(1).map(m=>m==null?null:m/1000);
+    }catch(e){ est=true; }
+    if(est || dists.some(d=>d==null)) dists = list.map((s,i)=> (dists&&dists[i]!=null)?dists[i]:hav(p,s)*1.3);
+    const liters = num($('#near-l')) || defaultLiters();
+    const round = $('#near-round').checked;
+    const rows = list.map((s,i)=>{
+      const d = dists[i], extra = round?2*d:d, price=priceOf(s);
+      return {s, price, d, extra, liters, c:calc(price,extra,liters), reach: d<=v.range};
+    });
+    const ok = rows.filter(x=>x.reach).sort((a,b)=>a.c.total-b.c.total);
+    const bad = rows.filter(x=>!x.reach).sort((a,b)=>a.d-b.d);
+    let h = est?'<div class="msg warn">Routing-Server nicht erreichbar – Entfernungen sind geschätzt (Luftlinie × 1,3).</div>':'';
+    if(ok.length){
+      const best=ok[0];
+      const nearest = rows.slice().sort((a,b)=>a.d-b.d)[0];
+      const cheapest = rows.filter(x=>x.reach).sort((a,b)=>a.price-b.price)[0];
+      h += summary(best,nearest,'der nächsten Tankstelle');
+      if(cheapest!==best) h += summary(best,cheapest,'der Tankstelle mit dem niedrigsten Zapfsäulenpreis');
+    } else h += `<div class="msg warn">Keine Tankstelle mit deiner Restreichweite (${v.range} km) erreichbar!</div>`;
+    const mk = (x,best,no)=> card(x.s,x.c,{best,no,price:x.price,liters:x.liters,extra:x.extra,
+      dist:`${km(x.d)} entfernt${round?' (hin & zurück '+km(x.extra)+')':''}`,
+      note: no?`<div class="warn">Mit Restreichweite nicht erreichbar</div>`:''});
+    h += ok.map((x,i)=>mk(x,i===0,false)).join('') + bad.map(x=>mk(x,false,true)).join('');
+    out.innerHTML = h;
+  }catch(e){ fail(out,e); }
+};
+
+/* ---------- Reiter 2: Route ---------- */
+$('#route-go').onclick = async () => {
+  const out = $('#route-out'); if(needKey(out)) return;
+  try{
+    const v=V(); const range = num($('#route-range'))??v.range;
+    const destQ = $('#route-dest').value.trim(); if(!destQ) return busy(out,'Bitte ein Reiseziel eingeben.');
+    busy(out,'Start und Ziel werden gesucht …');
+    const [p,dest] = await Promise.all([origin($('#route-start')), geocode(destQ)]);
+    busy(out,'Route wird berechnet …');
+    const rj = await osrm(`/route/v1/driving/${coordStr([p,dest])}?overview=full&geometries=geojson`);
+    const route = rj.routes[0], D = route.distance/1000;
+    const geo = route.geometry.coordinates.map(c=>({lng:c[0],lat:c[1]}));
+    const cum=[0]; for(let i=1;i<geo.length;i++) cum.push(cum[i-1]+hav(geo[i-1],geo[i]));
+    const scale = D/cum[cum.length-1]; for(let i=0;i<cum.length;i++) cum[i]*=scale;
+    const L = Math.min(D, range);
+    const step = Math.min(35,Math.max(10,L/8)), r = Math.min(25,Math.max(5,Math.round(step*0.7)));
+    const samples=[]; for(let t=0;t<=L+0.01;t+=step){ let i=cum.findIndex(c=>c>=t); if(i<0)i=geo.length-1; samples.push(geo[i]); }
+    busy(out,`Tankstellen entlang der Route werden gesucht (${samples.length} Abfragen) …`);
+    const lists = await Promise.all(samples.map(s=>tkList(s,r).catch(e=>{ if(/key|Key|apikey/i.test(e.message)) throw e; return []; })));
+    const seen = new Map(); lists.flat().forEach(s=>seen.set(s.id,s));
+    let cand=[...seen.values()].filter(s=>priceOf(s)!==null);
+    if($('#route-open').checked) cand=cand.filter(s=>s.isOpen!==false);
+    const liters = num($('#route-l')) || defaultLiters(range);
+    // Vorauswahl: Abstand zur Route + Position entlang der Route
+    cand = cand.map(s=>{
+      let bi=0,bd=1e9; for(let i=0;i<geo.length;i++){ const d=hav(s,geo[i]); if(d<bd){bd=d;bi=i;} }
+      return {s,perp:bd,pos:cum[bi],price:priceOf(s)};
+    }).filter(x=>x.perp<=r+2 && x.pos<=range)
+      .map(x=>({...x, est:calc(x.price,2*x.perp*1.4,liters).total}))
+      .sort((a,b)=>a.est-b.est).slice(0,40);
+    if(!cand.length) return busy(out,'Keine passenden Tankstellen entlang der Route (innerhalb der Restreichweite) gefunden.');
+    busy(out,'Umwege werden berechnet …');
+    let est=false, rows;
+    try{
+      const n=cand.length, pts=[p,dest,...cand.map(x=>x.s)];
+      const idx = [...Array(n).keys()].map(i=>i+2);
+      const j = await osrm(`/table/v1/driving/${coordStr(pts)}?sources=${[0,...idx].join(';')}&destinations=${[...idx,1].join(';')}&annotations=distance`);
+      rows = cand.map((x,k)=>{ const a=j.distances[0][k], b=j.distances[k+1][n];
+        if(a==null||b==null) return null; return {...x, toS:a/1000, toD:b/1000}; }).filter(Boolean);
+    }catch(e){ est=true; rows = cand.map(x=>({...x, toS:x.pos+x.perp, toD:Math.max(0,D-x.pos)+x.perp})); }
+    rows.forEach(x=>{ x.extra=Math.max(0,x.toS+x.toD-D); x.c=calc(x.price,x.extra,liters); x.reach=x.toS<=range; });
+    const ok=rows.filter(x=>x.reach).sort((a,b)=>a.c.total-b.c.total).slice(0,15);
+    let h = `<div class="msg">Route: <b>${km(D)}</b> · ${Math.round(route.duration/60)} min${D<=range?'<br><span class="ok">Das Ziel ist mit der Restreichweite auch ohne Tankstopp erreichbar.</span>':'<br><span class="warn">Das Ziel liegt außerhalb der Restreichweite – ein Tankstopp ist nötig.</span>'}</div>`;
+    if(est) h += '<div class="msg warn">Routing-Server für Umwege nicht erreichbar – Umwege sind geschätzt.</div>';
+    if(!ok.length) h += '<div class="msg warn">Keine Tankstelle auf der Route mit der Restreichweite erreichbar!</div>';
+    else{
+      const direct = ok.slice().sort((a,b)=>a.extra-b.extra)[0];
+      const cheapest = ok.slice().sort((a,b)=>a.price-b.price)[0];
+      h += summary(ok[0],cheapest,'der günstigsten Zapfsäule auf der Route');
+      h += ok.map((x,i)=>{
+        const tankRange = v.tank/v.cons*100;
+        const note = x.toD>tankRange ? `<div class="warn">Nach dem Tanken reicht eine Füllung (${Math.round(tankRange)} km) nicht bis zum Ziel (${km(x.toD)}).</div>`
+          : `<div class="sub">Dann noch ${km(x.toD)} bis zum Ziel</div>`;
+        return card(x.s,x.c,{best:i===0,no:false,price:x.price,liters,extra:x.extra,
+          dist:`${km(x.toS)} ab Start · Umweg ${km(x.extra)}`,note});
+      }).join('');
+    }
+    out.innerHTML = h;
+  }catch(e){ fail(out,e); }
+};
+
+renderSettings();
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
