@@ -132,7 +132,8 @@ const V = () => S.vehicles[S.cur];
 const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const eur = x => x.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' €';
 const preis = x => x.toLocaleString('de-DE',{minimumFractionDigits:3,maximumFractionDigits:3}) + ' €';
-const km = x => x.toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1}) + ' km';
+const dur = m => { m=Math.round(m); return m<60 ? m+' min' : Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+' h'; };
+const km = x =>x.toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1}) + ' km';
 const num = el => { const v = parseFloat(String(el.value).replace(',','.')); return isNaN(v) ? null : v; };
 
 /* ---------- Navigation ---------- */
@@ -239,6 +240,8 @@ function card(st, c, opt){
     <div class="top"><div><div class="name">${stationLine(st)}${opt.best?'<span class="pill">Beste Wahl</span>':''}</div><div class="sub">${addr(st)}</div></div>
     <div class="big">${eur(c.total)}<div class="sub" style="font-weight:400">≙ ${preis(c.perL)}/l</div></div></div>
     <div class="sub" style="margin-top:6px">Zapfsäule <b>${preis(opt.price)}</b>/l · ${opt.dist}${st.isOpen===false?' · <span class="warn">geschlossen</span>':''}</div>
+    ${opt.info?`<div class="sub">${opt.info}</div>`:''}
+    ${opt.diff==null?'':(opt.diff>0.005?`<div class="warn" style="margin-top:4px">+ ${eur(opt.diff)} Mehrkosten gegenüber der günstigsten Option</div>`:`<div class="ok" style="margin-top:4px">günstigste Option</div>`)}
     ${opt.note||''}
     <table><tr><td>Tankfüllung (${opt.liters.toLocaleString('de-DE')} l)</td><td>${eur(c.fill)}</td></tr>
     <tr><td>Sprit für ${km(opt.extra)} Zusatzfahrt</td><td>${eur(c.fuel)}</td></tr>
@@ -267,18 +270,23 @@ $('#near-go').onclick = async () => {
     if(!list.length) return busy(out,'Keine Tankstellen mit Preis für diesen Kraftstoff im Umkreis gefunden.');
     list = list.slice(0,40);
     busy(out,'Fahrstrecken werden berechnet …');
-    let dists, est=false;
+    let dists, durs, est=false;
     try{
       const pts=[p,...list];
-      const j = await osrm(`/table/v1/driving/${coordStr(pts)}?sources=0&annotations=distance`);
+      const j = await osrm(`/table/v1/driving/${coordStr(pts)}?sources=0&annotations=distance,duration`);
       dists = j.distances[0].slice(1).map(m=>m==null?null:m/1000);
+      durs = j.durations[0].slice(1).map(s=>s==null?null:s/60);
     }catch(e){ est=true; }
-    if(est || dists.some(d=>d==null)) dists = list.map((s,i)=> (dists&&dists[i]!=null)?dists[i]:hav(p,s)*1.3);
+    if(est || dists.some(d=>d==null)){
+      const d0=dists, t0=durs;
+      dists = list.map((s,i)=> (d0&&d0[i]!=null)?d0[i]:hav(p,s)*1.3);
+      durs = list.map((s,i)=> (t0&&t0[i]!=null)?t0[i]:dists[i]/50*60);
+    }
     const liters = num($('#near-l')) || defaultLiters();
     const round = $('#near-round').checked;
     const rows = list.map((s,i)=>{
       const d = dists[i], extra = round?2*d:d, price=priceOf(s);
-      return {s, price, d, extra, liters, c:calc(price,extra,liters), reach: d<=v.range};
+      return {s, price, d, extra, liters, t:durs[i]*(round?2:1), c:calc(price,extra,liters), reach: d<=v.range};
     });
     const ok = rows.filter(x=>x.reach).sort((a,b)=>a.c.total-b.c.total);
     const bad = rows.filter(x=>!x.reach).sort((a,b)=>a.d-b.d);
@@ -290,8 +298,11 @@ $('#near-go').onclick = async () => {
       h += summary(best,nearest,'der nächsten Tankstelle');
       if(cheapest!==best) h += summary(best,cheapest,'der Tankstelle mit dem niedrigsten Zapfsäulenpreis');
     } else h += `<div class="msg warn">Keine Tankstelle mit deiner Restreichweite (${v.range} km) erreichbar!</div>`;
+    const bt = ok.length ? ok[0].c.total : null;
     const mk = (x,best,no)=> card(x.s,x.c,{best,no,price:x.price,liters:x.liters,extra:x.extra,
-      dist:`${km(x.d)} entfernt${round?' (hin & zurück '+km(x.extra)+')':''}`,
+      diff: (no||bt==null)?null:x.c.total-bt,
+      info:`Gesamtstrecke <b>${km(x.extra)}</b>${round?' (hin &amp; zurück)':''} · Fahrzeit <b>${dur(x.t)}</b>`,
+      dist:`${km(x.d)} entfernt`,
       note: no?`<div class="warn">Mit Restreichweite nicht erreichbar</div>`:''});
     h += ok.map((x,i)=>mk(x,i===0,false)).join('') + bad.map(x=>mk(x,false,true)).join('');
     out.innerHTML = h;
@@ -334,11 +345,12 @@ $('#route-go').onclick = async () => {
     try{
       const n=cand.length, pts=[p,dest,...cand.map(x=>x.s)];
       const idx = [...Array(n).keys()].map(i=>i+2);
-      const j = await osrm(`/table/v1/driving/${coordStr(pts)}?sources=${[0,...idx].join(';')}&destinations=${[...idx,1].join(';')}&annotations=distance`);
-      rows = cand.map((x,k)=>{ const a=j.distances[0][k], b=j.distances[k+1][n];
-        if(a==null||b==null) return null; return {...x, toS:a/1000, toD:b/1000}; }).filter(Boolean);
-    }catch(e){ est=true; rows = cand.map(x=>({...x, toS:x.pos+x.perp, toD:Math.max(0,D-x.pos)+x.perp})); }
-    rows.forEach(x=>{ x.extra=Math.max(0,x.toS+x.toD-D); x.c=calc(x.price,x.extra,liters); x.reach=x.toS<=range; });
+      const j = await osrm(`/table/v1/driving/${coordStr(pts)}?sources=${[0,...idx].join(';')}&destinations=${[...idx,1].join(';')}&annotations=distance,duration`);
+      rows = cand.map((x,k)=>{ const a=j.distances[0][k], b=j.distances[k+1][n], ta=j.durations[0][k], tb=j.durations[k+1][n];
+        if(a==null||b==null||ta==null||tb==null) return null; return {...x, toS:a/1000, toD:b/1000, tS:ta/60, tD:tb/60}; }).filter(Boolean);
+    }catch(e){ est=true; const sp=D/(route.duration/60);
+      rows = cand.map(x=>{ const toS=x.pos+x.perp, toD=Math.max(0,D-x.pos)+x.perp; return {...x, toS, toD, tS:toS/sp, tD:toD/sp}; }); }
+    rows.forEach(x=>{ x.extra=Math.max(0,x.toS+x.toD-D); x.c=calc(x.price,x.extra,liters); x.reach=x.toS<=range; x.total=x.toS+x.toD; x.tTot=x.tS+x.tD; });
     const ok=rows.filter(x=>x.reach).sort((a,b)=>a.c.total-b.c.total).slice(0,15);
     let h = `<div class="msg">Route: <b>${km(D)}</b> · ${Math.round(route.duration/60)} min${D<=range?'<br><span class="ok">Das Ziel ist mit der Restreichweite auch ohne Tankstopp erreichbar.</span>':'<br><span class="warn">Das Ziel liegt außerhalb der Restreichweite – ein Tankstopp ist nötig.</span>'}</div>`;
     if(est) h += '<div class="msg warn">Routing-Server für Umwege nicht erreichbar – Umwege sind geschätzt.</div>';
@@ -351,8 +363,11 @@ $('#route-go').onclick = async () => {
         const tankRange = v.tank/v.cons*100;
         const note = x.toD>tankRange ? `<div class="warn">Nach dem Tanken reicht eine Füllung (${Math.round(tankRange)} km) nicht bis zum Ziel (${km(x.toD)}).</div>`
           : `<div class="sub">Dann noch ${km(x.toD)} bis zum Ziel</div>`;
+        const dT = x.tTot-route.duration/60;
         return card(x.s,x.c,{best:i===0,no:false,price:x.price,liters,extra:x.extra,
-          dist:`${km(x.toS)} ab Start · Umweg ${km(x.extra)}`,note});
+          diff:x.c.total-ok[0].c.total,
+          info:`Gesamtstrecke <b>${km(Math.max(x.total,D))}</b> (${x.extra>=0.05?'+'+km(x.extra):'kein Umweg'}) · Fahrzeit <b>${dur(Math.max(x.tTot,route.duration/60))}</b>${dT>=0.5?' (+'+Math.round(dT)+' min)':''}`,
+          dist:`${km(x.toS)} ab Start`,note});
       }).join('');
     }
     out.innerHTML = h;
