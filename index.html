@@ -352,7 +352,10 @@ $('#route-go').onclick = async () => {
       rows = cand.map(x=>{ const toS=x.pos+x.perp, toD=Math.max(0,D-x.pos)+x.perp; return {...x, toS, toD, tS:toS/sp, tD:toD/sp}; }); }
     rows.forEach(x=>{ x.extra=Math.max(0,x.toS+x.toD-D); x.c=calc(x.price,x.extra,liters); x.reach=x.toS<=range; x.total=x.toS+x.toD; x.tTot=x.tS+x.tD; });
     const ok=rows.filter(x=>x.reach).sort((a,b)=>a.c.total-b.c.total).slice(0,15);
-    let h = `<div class="msg">Route: <b>${km(D)}</b> · ${Math.round(route.duration/60)} min${D<=range?'<br><span class="ok">Das Ziel ist mit der Restreichweite auch ohne Tankstopp erreichbar.</span>':'<br><span class="warn">Das Ziel liegt außerhalb der Restreichweite – ein Tankstopp ist nötig.</span>'}</div>`;
+    const worst = ok.length ? ok.reduce((a,b)=>b.c.total>a.c.total?b:a) : null;
+    const maxSave = worst ? worst.c.total-ok[0].c.total : 0;
+    const saveTxt = maxSave>=0.005 ? `<div style="margin:6px 0;padding:8px;border-radius:8px;background:var(--pri2);color:var(--pri);font-weight:600">💰 Größte Ersparnis: ${eur(maxSave)}<div class="sub" style="font-weight:400">${stationLine(ok[0].s)} statt ${stationLine(worst.s)}</div></div>` : '';
+    let h = `<div class="msg">${saveTxt}Route: <b>${km(D)}</b> · ${Math.round(route.duration/60)} min${D<=range?'<br><span class="ok">Das Ziel ist mit der Restreichweite auch ohne Tankstopp erreichbar.</span>':'<br><span class="warn">Das Ziel liegt außerhalb der Restreichweite – ein Tankstopp ist nötig.</span>'}</div>`;
     if(est) h += '<div class="msg warn">Routing-Server für Umwege nicht erreichbar – Umwege sind geschätzt.</div>';
     if(!ok.length) h += '<div class="msg warn">Keine Tankstelle auf der Route mit der Restreichweite erreichbar!</div>';
     else{
